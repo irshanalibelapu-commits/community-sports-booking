@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Community Sports Ground & Facility Booking — Moodbidri</title>
+  <!-- Free Leaflet CSS (Zero API Key Required) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">⚽</span>
+      <div>
+        <h1>Community Sports Ground Booking</h1>
+        <p>Alva's Institute of Engineering &amp; Technology, Moodbidri • CS(IoT) • Static GitHub Pages Demo</p>
+      </div>
+    </div>
+    <div class="user-bar">
+      <span id="loginStatusBadge" class="badge badge-amber">Guest Mode</span>
+      <button id="btnOpenLogin" class="btn btn-sm btn-primary" type="button">📱 Mobile + OTP Login</button>
+    </div>
+  </header>
+
+  <div class="demo-note">
+    Demo Note: Ground coordinates &amp; caretaker contacts are sample Moodbidri placeholders (right-click any gate in Google Maps for exact coordinates). Bookings save locally in browser storage (<code>localStorage</code>).
+  </div>
+
+  <nav class="role-nav" aria-label="Select User Role">
+    <button class="role-btn active" data-role="player" type="button">1. Youth Player</button>
+    <button class="role-btn" data-role="caretaker" type="button">2. Ground Caretaker</button>
+    <button class="role-btn" data-role="admin" type="button">3. Municipal Admin</button>
+    <button class="role-btn" data-role="visitor" type="button">4. Visitors &amp; Parents</button>
+  </nav>
+
+  <main class="container">
+    <!-- ROLE 1: YOUTH PLAYER -->
+    <section id="view-player" class="role-view active">
+      <div class="stats-strip">
+        <div class="stat-pill">Weekly Quota: <strong id="quotaReadout">1 / 4 hrs</strong></div>
+        <div class="stat-pill">Active Hold: <strong id="holdCountdown">None</strong></div>
+        <div class="stat-pill">Cancellation: <strong id="cancelRuleReadout">2 Hours</strong></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>📍 Live Moodbidri Grounds Map (Free Leaflet + OpenStreetMap)</h2>
+            <p class="muted">Click any green pin to view slots or open Google Maps turn-by-turn directions (zero API key).</p>
+          </div>
+          <span class="badge badge-green">Zero API Key</span>
+        </div>
+        <div id="groundsMap" class="map-box"></div>
+      </div>
+
+      <div class="card">
+        <h2>Step 1: Filter by Sport &amp; Choose Ground</h2>
+        <div class="sport-filters" id="sportFilters">
+          <button class="chip active" data-sport="All" type="button">All Sports</button>
+          <button class="chip" data-sport="Football" type="button">⚽ Football</button>
+          <button class="chip" data-sport="Cricket" type="button">🏏 Cricket</button>
+          <button class="chip" data-sport="Badminton" type="button">🏸 Badminton</button>
+          <button class="chip" data-sport="Basketball" type="button">🏀 Basketball</button>
+        </div>
+        <div class="grounds-grid" id="groundsGrid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2 id="selectedGroundTitle">Moodbidri Municipal Sports Turf A — Live Hourly Slots</h2>
+            <p class="muted">Tap a Green slot to start a 5-Minute Hold lock. Tap a Red slot to Join Waitlist.</p>
+          </div>
+          <div class="legend">
+            <span class="leg"><i class="dot green"></i>Available</span>
+            <span class="leg"><i class="dot red"></i>Booked</span>
+            <span class="leg"><i class="dot yellow"></i>Held (5m)</span>
+            <span class="leg"><i class="dot grey"></i>Maintenance</span>
+          </div>
+        </div>
+        <div class="slots-grid" id="slotsGrid"></div>
+      </div>
+
+      <div class="card" id="checkoutCard" style="display:none;">
+        <h2>Step 2: Confirm Booking &amp; Payment</h2>
+        <p id="checkoutSummary" class="muted"></p>
+        <div class="checkout-grid">
+          <label class="field">
+            <span>Team / Captain Name</span>
+            <input type="text" id="teamNameInput" value="Moodbidri Strikers" />
+          </label>
+          <label class="field">
+            <span>Payment Option</span>
+            <select id="paymentMode">
+              <option value="youth">Free under Youth Quota (₹0)</option>
+              <option value="upi">UPI Split Payment (₹400/hr)</option>
+            </select>
+          </label>
+          <label class="field" id="splitCountWrap" style="display:none;">
+            <span>Teammates Splitting UPI (2–14)</span>
+            <input type="number" id="splitCount" min="2" max="14" value="8" />
+          </label>
+        </div>
+        <p id="splitResult" class="split-note"></p>
+        <div class="btn-row">
+          <button id="btnConfirmBooking" class="btn btn-success" type="button">✓ Confirm &amp; Generate QR Pass</button>
+          <button id="btnReleaseHold" class="btn btn-outline" type="button">Cancel Hold</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>My Active Bookings &amp; Digital QR Passes</h2>
+        <p class="muted">Caretaker phone &amp; WhatsApp stay hidden publicly and appear only inside your confirmed QR Pass.</p>
+        <div id="myBookingsList" class="bookings-list"></div>
+      </div>
+    </section>
+
+    <!-- ROLE 2: GROUND CARETAKER -->
+    <section id="view-caretaker" class="role-view">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Ground Caretaker — Offline QR Pass Verification</h2>
+            <p class="muted">Select or type a Booking ID to check teams in even when ground internet is weak.</p>
+          </div>
+          <span class="badge badge-green">Offline-Ready</span>
+        </div>
+        <div class="verify-row">
+          <select id="caretakerPassSelect"></select>
+          <input type="text" id="caretakerScanInput" placeholder="Or enter Booking ID (e.g. CSG-2026-101)" />
+          <button id="btnVerifyQR" class="btn btn-success" type="button">📷 Simulate QR Scan &amp; Check-In</button>
+        </div>
+        <div id="verifyResult" class="verify-box">Ready to scan digital QR booking passes at the gate.</div>
+      </div>
+      <div class="card">
+        <h2>Today's Gate Schedule &amp; 15-Minute No-Show Release</h2>
+        <div id="caretakerScheduleList" class="bookings-list"></div>
+      </div>
+    </section>
+
+    <!-- ROLE 3: MUNICIPAL ADMIN -->
+    <section id="view-admin" class="role-view">
+      <div class="analytics-grid">
+        <div class="metric-card"><span>Total Bookings</span><strong id="statTotalBookings">0</strong></div>
+        <div class="metric-card"><span>Active Grounds</span><strong>3</strong></div>
+        <div class="metric-card"><span>Held / Booked Slots</span><strong id="statBusySlots">0</strong></div>
+        <div class="metric-card"><span>Weekly Quota Cap</span><strong id="statQuotaCap">4 hrs</strong></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>Toggle Grey Maintenance Blocks (Real-Time)</h2>
+            <p class="muted">Select a ground and click any slot to block/unblock for weather or repairs.</p>
+          </div>
+          <select id="adminGroundSelect" class="inline-select"></select>
+        </div>
+        <div id="adminMaintGrid" class="slots-grid"></div>
+      </div>
+
+      <div class="card">
+        <h2>Fair Booking Rule Controls</h2>
+        <div class="checkout-grid">
+          <label class="field">
+            <span>Weekly Hour Cap per Team (2–8 hrs)</span>
+            <input type="number" id="adminQuotaInput" min="2" max="8" value="4" />
+          </label>
+          <label class="field">
+            <span>Cancellation Window (Hours)</span>
+            <input type="number" id="adminCancelInput" min="1" max="12" value="2" />
+          </label>
+        </div>
+        <div class="btn-row">
+          <button id="btnSaveRules" class="btn btn-primary" type="button">Save Fair Rules</button>
+          <button id="btnResetDemo" class="btn btn-outline" type="button">↺ Reset Demo Data</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ROLE 4: VISITORS & PARENTS -->
+    <section id="view-visitor" class="role-view">
+      <div class="card">
+        <h2>Community Grounds, Timings &amp; Directions (Read-Only)</h2>
+        <p class="muted">Caretaker phone numbers are hidden publicly for privacy.</p>
+        <div id="visitorGroundsList" class="bookings-list"></div>
+      </div>
+      <div class="card">
+        <h2>Upcoming Community Matches &amp; Youth Tournaments</h2>
+        <div class="bookings-list">
+          <div class="booking-item">
+            <div><strong>🏆 Moodbidri Inter-Ward 7s Football Cup</strong><br/><small class="muted">Municipal Turf A • Saturday 04:00 PM – 08:00 PM • Free Parent Seating</small></div>
+            <a class="btn btn-sm btn-primary" href="https://www.google.com/maps/dir/?api=1&destination=13.0692,74.9934" target="_blank" rel="noopener">📍 Directions</a>
+          </div>
+          <div class="booking-item">
+            <div><strong>🏸 Alva's Weekend Junior Badminton Open</strong><br/><small class="muted">Alva's Indoor Arena • Sunday 04:00 PM – 07:00 PM • Ages 12–19</small></div>
+            <a class="btn btn-sm btn-primary" href="https://www.google.com/maps/dir/?api=1&destination=13.0258,74.9680" target="_blank" rel="noopener">📍 Directions</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="loginModal" class="modal">
+    <div class="modal-box">
+      <h3>Quick Mobile + OTP Login</h3>
+      <label class="field">
+        <span>10-Digit Mobile Number</span>
+        <input type="tel" id="phoneInput" value="9876543210" maxlength="14" />
+      </label>
+      <label class="field">
+        <span>Demo OTP (Use 1234)</span>
+        <input type="text" id="otpInput" value="1234" maxlength="6" />
+      </label>
+      <div class="btn-row">
+        <button id="btnSubmitLogin" class="btn btn-success" type="button">Verify &amp; Login</button>
+        <button id="btnCloseLogin" class="btn btn-outline" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="qrModal" class="modal">
+    <div class="modal-box qr-box">
+      <h3>🎟️ Digital QR Booking Pass</h3>
+      <div id="qrSvgWrap" class="qr-svg-wrap"></div>
+      <div id="qrDetails" class="qr-details"></div>
+      <div id="qrActions" class="qr-actions"></div>
+      <button id="btnCloseQR" class="btn btn-outline" type="button" style="width:100%;">Close Pass</button>
+    </div>
+  </div>
+
+  <div id="appToast" class="toast"></div>
+  <!-- Free Leaflet JS (Zero API Key Required) -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
